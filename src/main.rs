@@ -9,8 +9,6 @@ fn main() {
 
     loop {
         println!("music player");
-        let song = Song::from_path("Hold Me - XD Project.opus".to_string());
-        app.queue.add_to_queue(song);
         io::stdout().flush().unwrap();
 
         let mut input = String::new();

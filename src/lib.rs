@@ -1,41 +1,30 @@
-use std::collections::VecDeque;
-use std::error::Error;
-use std::process::{Child, Command};
-
 use rodio::queue;
 use rodio::source::noise::white;
+use std::collections::VecDeque;
+use std::error::Error;
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Child, Command};
 
 #[derive(Default, Clone, Debug, PartialEq)]
 pub struct Song {
-    pub path: String,
+    pub path: PathBuf,
     pub title: String,
     pub artist: String,
     pub duration: i32,
 }
 
 impl Song {
-    pub fn from_path(path: String) -> Self {
-        Song {
+    pub fn from_path(path: PathBuf) -> Self {
+        Self {
             path,
             title: String::new(),
             artist: String::new(),
             duration: 0,
         }
     }
-    pub fn build(args: &[String]) -> Result<Song, &'static str> {
-        if args.len() < 4 {
-            return Err("not enough argument");
-        }
-        let path = args[0].clone();
-        let title = args[1].clone();
-        let artist = args[2].clone();
-        let duration = args[3].parse::<i32>().map_err(|_| "invalid duration")?;
-        Ok(Song {
-            path,
-            title,
-            artist,
-            duration,
-        })
+    fn display_title(&self) -> String {
+        format! {"{} - {} [{}s]",self.artist,self.title,self.duration}
     }
 }
 #[derive(Default)]
@@ -54,10 +43,28 @@ impl Library {
         let query = query.to_lowercase();
         self.songs
             .iter()
-            .filter(|&song| song.path.to_lowercase().contains(&query))
+            .filter(|&song| song.path.to_str().unwrap().to_lowercase().contains(&query))
             .collect()
     }
+    fn scan_directory(&mut self, dirpath: &PathBuf) -> Result<(), std::io::Error> {
+        for file in std::fs::read_dir(dirpath)? {
+            let path = file?.path();
+            if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+                if matches!(ext, "opus" | "flac" | "mp3" | "m4a") {
+                    self.add_song(Song::from_path(path));
+                }
+            }
+        }
+        Ok(())
+    }
+    pub fn all_songs(&self) -> impl Iterator<Item = &Song> {
+        self.songs.iter()
+    }
+    pub fn find_by_title<'a>(&'a self, search: &'a str) -> impl Iterator<Item = &Song> + 'a {
+        self.songs.iter().filter(move |s| s.title.contains(search))
+    }
 }
+
 #[derive(Default)]
 pub struct Queue {
     played: Vec<Song>,
@@ -91,8 +98,20 @@ impl Queue {
             self.current = self.played.pop();
         }
     }
-    fn peek_current(&self) -> Option<&Song> {
+    pub fn current(&self) -> Option<&Song> {
         self.current.as_ref()
+    }
+    pub fn upcoming_songs(&self) -> impl Iterator<Item = &Song> {
+        self.unplayed.iter()
+    }
+    pub fn played_songs(&self) -> impl Iterator<Item = &Song> {
+        self.played.iter()
+    }
+    pub fn peek_prev_song(&self) -> Option<&Song> {
+        self.played.last()
+    }
+    fn peek_next_song(&self) -> Option<&Song> {
+        self.unplayed.front()
     }
 }
 #[derive(Default)]
@@ -100,12 +119,16 @@ pub struct Player {
     current_process: Option<Child>,
 }
 impl Player {
-    fn play(&mut self, path: &str) -> std::io::Result<()> {
+    fn play(&mut self, song: &Song) -> std::io::Result<()> {
         self.stop();
         let child = Command::new("ffplay")
-            .arg("-nodisp")
-            .arg("-autoexit")
-            .arg(path)
+            .args([
+                "-nodisp",
+                "-autoexit",
+                "-loglevel",
+                "warning",
+                song.path.to_str().unwrap(),
+            ])
             .spawn()?;
         self.current_process = Some(child);
         Ok(())
@@ -116,22 +139,30 @@ impl Player {
         }
         self.current_process = None
     }
-    pub fn currently_playing(&self) -> bool {
+    fn currently_playing(&self) -> bool {
         self.current_process.is_some()
     }
 }
+
 pub enum CliCom {
     Play,
     Next,
     Prev,
     Stop,
+    Add(Song),
 }
+
 pub fn parse_command(input: &str) -> Option<CliCom> {
-    match input {
+    let mut parts = input.split_whitespace();
+    match parts.next()? {
         "play" => Some(CliCom::Play),
         "next" => Some(CliCom::Next),
         "prev" => Some(CliCom::Prev),
         "stop" => Some(CliCom::Stop),
+        "add" => {
+            let path = parts.next()?;
+            Some(CliCom::Add(Song::from_path(PathBuf::from(path))))
+        }
         _ => None,
     }
 }
@@ -155,11 +186,15 @@ impl App {
                 self.play_current();
             }
             CliCom::Stop => self.player.stop(),
+            CliCom::Add(song) => self.queue.add_to_queue(song),
         }
     }
     fn play_current(&mut self) {
-        if let Some(song) = self.queue.peek_current() {
-            let _ = self.player.play(&song.path);
+        self.queue.start();
+
+        if let Some(song) = self.queue.current() {
+            let _ = self.player.play(song);
+            println!("playing {}", song.path.to_str().unwrap());
         }
     }
 }
@@ -167,8 +202,10 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn songhelp(name: &str) -> Song {
-        Song::from_path(name.to_string())
+
+    //Helper functions
+    fn songhelp(path: &str) -> Song {
+        Song::from_path(PathBuf::from(path))
     }
     fn song_args(path: &str, title: &str, artist: &str, duration: &str) -> Vec<String> {
         vec![
@@ -179,42 +216,23 @@ mod tests {
         ]
     }
     fn make_test_library() -> Library {
-        let song1 = songhelp("song1");
-        let song2 = songhelp("song2");
-        let song3 = songhelp("song3");
+        let song1 = songhelp("song1.opus");
+        let song2 = songhelp("song2.opus");
+        let song3 = songhelp("song3.opus");
         let mut library = Library::default();
         library.add_song(song1);
         library.add_song(song2);
         library.add_song(song3);
         library
     }
+
+    // testing library/songs structures
     #[test]
     fn single_song() {
-        let args = song_args(
-            "'Hold Me - XD Project.opus'",
-            "Hold Me",
-            "XD Project",
-            "184",
-        );
-        let result = Song::build(&args);
-        let song = result.unwrap();
-        assert_eq!(song.path, "'Hold Me - XD Project.opus'");
-        assert_eq!(song.duration, 184);
-        assert!(song.title.contains("Hold Me"));
-        assert!(song.artist.contains("XD Project"))
+        let song = songhelp("'Hold Me - XD Project.opus'");
+        assert_eq!(song.path.to_str().unwrap(), "'Hold Me - XD Project.opus'");
     }
-    #[test]
-    fn invalid_duration() {
-        let args = song_args(
-            "'Hold Me - XD Project.opus'",
-            "Hold Me",
-            "XD Project",
-            "abc",
-        );
-        let result = Song::build(&args);
 
-        assert!(result.is_err());
-    }
     #[test]
     fn new_library_empty() {
         let library = Library::default();
@@ -223,38 +241,65 @@ mod tests {
     #[test]
     fn adding_song_increases_count() {
         let mut library = Library::default();
-        let args = song_args(
-            "'Hold Me - XD Project.opus'",
-            "Hold Me",
-            "XD Project",
-            "184",
-        );
-        let song = Song::build(&args).unwrap();
+        let song = songhelp("'Hold Me - XD Project.opus'");
         library.add_song(song);
         assert_eq!(library.song_count(), 1)
     }
     #[test]
     fn find_by_title() {
         let library = make_test_library();
-        let results = library.find_song_path("song1");
-        assert_eq!(results[0].path, "song1");
+        let results = library.find_song_path("song1.opus");
+        assert_eq!(results[0].path.to_str().unwrap(), "song1.opus");
     }
     #[test]
     fn find_multiple_songs() {
         let mut library = Library::default();
-        library.add_song(Song::from_path("song1".to_string()));
-        library.add_song(Song::from_path("song2".to_string()));
-        library.add_song(Song::from_path("song1 - remix".to_string()));
+        library.add_song(Song::from_path(PathBuf::from("song1")));
+        library.add_song(Song::from_path(PathBuf::from("song2")));
+        library.add_song(Song::from_path(PathBuf::from("song1 - remix")));
 
         let results = library.find_song_path("song1");
         assert_eq!(results.len(), 2);
-        assert_eq!(results[0].path, "song1");
-        assert_eq!(results[1].path, "song1 - remix");
+        assert_eq!(results[0].path.to_str().unwrap(), "song1");
+        assert_eq!(results[1].path.to_str().unwrap(), "song1 - remix");
 
-        // test that no matches returns empty vec
         let empty = library.find_song_path("missing");
         assert!(empty.is_empty());
     }
+    #[test]
+    fn loading_files_from_directory() {
+        let dir = std::env::temp_dir().join("music_player_test");
+
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir(&dir).unwrap();
+
+        fs::write(dir.join("song1.mp3"), "").unwrap();
+        fs::write(dir.join("song2.opus"), "").unwrap();
+        fs::write(dir.join("notes.txt"), "").unwrap();
+
+        let mut library = Library::default();
+        let _ = library.scan_directory(&dir);
+
+        assert_eq!(library.song_count(), 2);
+
+        let _ = library.scan_directory(&dir);
+        assert_eq!(library.song_count(), 4);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn library_return_all_songs_reference() {
+        let mut library = Library::default();
+        library.add_song(Song::from_path(PathBuf::from("song1")));
+        library.add_song(Song::from_path(PathBuf::from("song2")));
+        library.add_song(Song::from_path(PathBuf::from("song1 - remix")));
+        let songs = library.all_songs();
+        assert_eq!(songs.collect::<Vec<&Song>>().len(), 3);
+
+        //panic!()
+    }
+
+    //testing queue structure
     #[test]
     fn new_queue_empty() {
         let queue = Queue::default();
@@ -265,7 +310,7 @@ mod tests {
     #[test]
     fn queue_single_song() {
         let mut queue = Queue::default();
-        let song = Song::from_path("song1".to_string());
+        let song = songhelp("song1");
         queue.add_to_queue(song.clone());
         assert_eq!(queue.unplayed[0], song);
         assert_eq!(queue.current, None);
@@ -274,7 +319,7 @@ mod tests {
     #[test]
     fn play_set_first_current() {
         let mut queue = Queue::default();
-        let song = Song::from_path("song1".to_string());
+        let song = songhelp("song1");
         queue.add_to_queue(song.clone());
         queue.start();
         assert!(queue.unplayed.is_empty());
@@ -287,7 +332,7 @@ mod tests {
 
         queue.start();
 
-        assert!(queue.peek_current().is_none());
+        assert!(queue.current().is_none());
     }
     #[test]
     fn next_until_end() {
@@ -325,19 +370,46 @@ mod tests {
     #[test]
     fn prev_on_first_song() {
         let mut queue = Queue::default();
-        let song1 = Song::from_path("song1".to_string());
-        queue.add_to_queue(song1);
+        let song = songhelp("song");
+        queue.add_to_queue(song);
         queue.prev();
         queue.start();
         queue.prev();
     }
     #[test]
+    fn queue_peek_methods() {
+        let mut queue = Queue::default();
+        let song1 = songhelp("song1.mp3");
+        let song2 = songhelp("song2.mp3");
+        queue.add_to_queue(song1.clone());
+        queue.add_to_queue(song2.clone());
+
+        queue.start();
+
+        assert_eq!(queue.current().unwrap().path, PathBuf::from("song1.mp3"));
+        assert_eq!(
+            queue.peek_next_song().unwrap().path,
+            PathBuf::from("song2.mp3")
+        );
+        assert!(queue.peek_prev_song().is_none());
+
+        queue.next();
+
+        assert_eq!(
+            queue.peek_prev_song().unwrap().path,
+            PathBuf::from("song1.mp3")
+        );
+    }
+
+    // testing player
+    #[test]
     fn play_starts_process() {
         let mut player = Player {
             current_process: None,
         };
+        let song = songhelp("song");
 
-        let result = player.play("test.opus");
+        let result = player.play(&song);
 
         assert!(result.is_ok());
         assert!(player.current_process.is_some());
@@ -347,8 +419,9 @@ mod tests {
         let mut player = Player {
             current_process: None,
         };
+        let song = songhelp("song");
 
-        let _ = player.play("test.mp3");
+        let _ = player.play(&song);
         player.stop();
 
         assert!(player.current_process.is_none());
