@@ -2,6 +2,9 @@ use std::collections::VecDeque;
 use std::error::Error;
 use std::process::{Child, Command};
 
+use rodio::queue;
+use rodio::source::noise::white;
+
 #[derive(Default, Clone, Debug, PartialEq)]
 pub struct Song {
     pub path: String,
@@ -63,7 +66,7 @@ pub struct Queue {
 }
 
 impl Queue {
-    fn add_to_queue(&mut self, song: Song) {
+    pub fn add_to_queue(&mut self, song: Song) {
         self.unplayed.push_back(song);
     }
     fn start(&mut self) {
@@ -92,7 +95,7 @@ impl Queue {
         self.current.as_ref()
     }
 }
-
+#[derive(Default)]
 pub struct Player {
     current_process: Option<Child>,
 }
@@ -117,11 +120,48 @@ impl Player {
         self.current_process.is_some()
     }
 }
+pub enum CliCom {
+    Play,
+    Next,
+    Prev,
+    Stop,
+}
+pub fn parse_command(input: &str) -> Option<CliCom> {
+    match input {
+        "play" => Some(CliCom::Play),
+        "next" => Some(CliCom::Next),
+        "prev" => Some(CliCom::Prev),
+        "stop" => Some(CliCom::Stop),
+        _ => None,
+    }
+}
 
-pub fn run(song: Song) -> Result<(), Box<dyn Error>> {
-    //    let contents = fs::read_to_string(config.file_path)?;
-    println!("Trying to play {}", song.title);
-    Ok(())
+#[derive(Default)]
+pub struct App {
+    pub queue: Queue,
+    player: Player,
+}
+
+impl App {
+    pub fn handle(&mut self, clic: CliCom) {
+        match clic {
+            CliCom::Play => self.play_current(),
+            CliCom::Next => {
+                self.queue.next();
+                self.play_current();
+            }
+            CliCom::Prev => {
+                self.queue.prev();
+                self.play_current();
+            }
+            CliCom::Stop => self.player.stop(),
+        }
+    }
+    fn play_current(&mut self) {
+        if let Some(song) = self.queue.peek_current() {
+            let _ = self.player.play(&song.path);
+        }
+    }
 }
 
 #[cfg(test)]
