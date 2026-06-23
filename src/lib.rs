@@ -1,5 +1,3 @@
-use rodio::queue;
-use rodio::source::noise::white;
 use std::collections::VecDeque;
 use std::error::Error;
 use std::fs;
@@ -144,7 +142,7 @@ impl Player {
     }
 }
 
-pub enum CliCom {
+pub enum Event {
     Play,
     Next,
     Prev,
@@ -152,41 +150,71 @@ pub enum CliCom {
     Add(Song),
 }
 
-pub fn parse_command(input: &str) -> Option<CliCom> {
+pub fn parse_command(input: &str) -> Option<Event> {
     let mut parts = input.split_whitespace();
     match parts.next()? {
-        "play" => Some(CliCom::Play),
-        "next" => Some(CliCom::Next),
-        "prev" => Some(CliCom::Prev),
-        "stop" => Some(CliCom::Stop),
+        "play" => Some(Event::Play),
+        "next" => Some(Event::Next),
+        "prev" => Some(Event::Prev),
+        "stop" => Some(Event::Stop),
         "add" => {
             let path = parts.next()?;
-            Some(CliCom::Add(Song::from_path(PathBuf::from(path))))
+            Some(Event::Add(Song::from_path(PathBuf::from(path))))
         }
         _ => None,
     }
 }
 
+enum PlaybackMode {
+    Looping,
+    LoopingOne,
+    Default,
+}
+
+struct AppState {
+    queue: Queue,
+    current: Option<Song>,
+    mode: PlaybackMode,
+}
+
 #[derive(Default)]
 pub struct App {
-    pub queue: Queue,
+    state: AppState,
     player: Player,
+
+    // playback states
+    speed: f32,
+    volume: u8,
+    paused: bool,
 }
 
 impl App {
-    pub fn handle(&mut self, clic: CliCom) {
+    pub fn new(library: Library, queue: Queue) -> Self {
+        Self {
+            library,
+            queue,
+            player: Player::default(),
+            looping: false,
+            loop_one: false,
+            speed: 1.0,
+            volume: 100,
+            paused: false,
+        }
+    }
+
+    pub fn handle(&mut self, clic: Event) {
         match clic {
-            CliCom::Play => self.play_current(),
-            CliCom::Next => {
+            Event::Play => self.play_current(),
+            Event::Next => {
                 self.queue.next();
                 self.play_current();
             }
-            CliCom::Prev => {
+            Event::Prev => {
                 self.queue.prev();
                 self.play_current();
             }
-            CliCom::Stop => self.player.stop(),
-            CliCom::Add(song) => self.queue.add_to_queue(song),
+            Event::Stop => self.player.stop(),
+            Event::Add(song) => self.queue.add_to_queue(song),
         }
     }
     fn play_current(&mut self) {
