@@ -6,7 +6,7 @@ pub struct Player {
     current_process: Option<Child>,
 }
 impl Player {
-    fn play(&mut self, song: &Song) -> std::io::Result<()> {
+    pub fn play(&mut self, song: &Song) -> std::io::Result<()> {
         self.stop();
         let child = Command::new("ffplay")
             .args([
@@ -20,14 +20,30 @@ impl Player {
         self.current_process = Some(child);
         Ok(())
     }
-    fn stop(&mut self) {
+    pub fn stop(&mut self) {
         if let Some(child) = self.current_process.as_mut() {
             let _ = child.kill();
         }
         self.current_process = None
     }
-    fn currently_playing(&self) -> bool {
+    pub fn currently_playing(&self) -> bool {
         self.current_process.is_some()
+    }
+    pub fn seek(&mut self, song: &Song, timestamp: &u32) -> std::io::Result<()> {
+        self.stop();
+        let child = Command::new("ffplay")
+            .args([
+                "-nodisp",
+                "-autoexit",
+                "-loglevel",
+                "warning",
+                "-ss",
+                &timestamp.to_string(),
+                song.path.to_str().unwrap(),
+            ])
+            .spawn()?;
+        self.current_process = Some(child);
+        Ok(())
     }
 }
 

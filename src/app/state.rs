@@ -1,11 +1,12 @@
+use crate::model::library::SongId;
 use crate::model::queue::Queue;
-use crate::model::song::Song;
 
 enum PlaybackMode {
     Looping,
     LoopingOne,
     Default,
 }
+
 impl Default for PlaybackMode {
     fn default() -> Self {
         PlaybackMode::Default
@@ -15,9 +16,9 @@ impl Default for PlaybackMode {
 #[derive(Default)]
 pub struct AppState {
     pub queue: Queue,
-    current: Option<Song>,
-    mode: PlaybackMode,
-    speed: f32,
-    volume: u8,
-    paused: bool,
+    pub current: Option<SongId>,
+    pub mode: PlaybackMode,
+    pub speed: f32,
+    pub volume: u8,
+    pub paused: bool,
 }

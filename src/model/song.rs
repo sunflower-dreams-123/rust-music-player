@@ -1,16 +1,25 @@
 use std::path::PathBuf;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DbSongId(pub i64);
 
-#[derive(Default, Clone, Debug, PartialEq)]
+impl DbSongId {
+    pub fn new(song: i64) -> DbSongId {
+        DbSongId(song)
+    }
+}
+#[derive(Clone, Debug, PartialEq)]
 pub struct Song {
+    pub db_id: DbSongId,
     pub path: PathBuf,
     pub title: String,
     pub artist: String,
-    pub duration: i32,
+    pub duration: u32,
 }
 
 impl Song {
     pub fn from_path(path: PathBuf) -> Self {
         Self {
+            db_id: DbSongId::new(0),
             path,
             title: String::new(),
             artist: String::new(),
