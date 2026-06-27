@@ -1,126 +1,31 @@
-use crate::model::song::{DbSongId, Song};
-use crate::storage::database::Database;
+use crate::model::song::Song;
 use slotmap::{new_key_type, SlotMap};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 new_key_type! { pub struct SongId;}
 
+#[derive(Default)]
 pub struct Library {
-    songs: SlotMap<SongId, Song>,
-    db_index: HashMap<DbSongId, SongId>,
-    db: Database,
+    pub songs: SlotMap<SongId, Song>,
 }
-
 impl Library {
-    pub fn testnew() -> Library {
-        let songs = SlotMap::with_key();
-        let db_index = HashMap::new();
-        let db = Database::new(PathBuf::from(".")).unwrap();
-        Library {
-            songs,
-            db_index,
-            db,
-        }
-    }
-    pub fn load_from_db(db: Database) -> rusqlite::Result<Self> {
-        let mut songs = SlotMap::with_key();
-        let mut db_index = HashMap::new();
-        let rows = db.load_all()?;
-
-        for row in rows {
-            let db_id = DbSongId(row.id);
-
-            let song = Song {
-                db_id,
-                path: PathBuf::from(row.path),
-                title: row.title,
-                artist: row.artist,
-                duration: row.duration,
-            };
-
-            let runtime_id = songs.insert(song);
-            db_index.insert(db_id, runtime_id);
-        }
-
-        Ok(Self {
-            songs,
-            db_index,
-            db,
-        })
-    }
     fn song_count(&self) -> usize {
         self.songs.len()
     }
-    fn find_song_query(&self, query: &str) -> Vec<&Song> {
-        let query = query.to_lowercase();
-        todo!("returning structs not names/ids of songs depends on use");
+    pub fn song_ids(&self) -> impl Iterator<Item = SongId> {
+        self.songs.keys()
+    }
+    pub fn find_by_title(&self, search: &str) -> Vec<SongId> {
+        let query = search.to_lowercase();
         self.songs
             .iter()
-            .map(|(_, song)| song)
-            .filter(|&song| song.path.to_str().unwrap().to_lowercase().contains(&query))
+            .filter(|(_, song)| song.title.to_lowercase().contains(&query))
+            .map(|(id, _)| id)
             .collect()
-    }
-    pub fn all_songs(&self) -> impl Iterator<Item = &Song> {
-        todo!("returning song structs not names/ids of songs depends on use");
-        self.songs.iter().map(|(_, song)| song)
-    }
-    pub fn find_by_title<'a>(&'a self, search: &'a str) -> impl Iterator<Item = &Song> + 'a {
-        todo!("returning song structs not names/ids of songs depends on use");
-        self.songs
-            .iter()
-            .map(|(_, song)| song)
-            .filter(move |s| s.title.contains(search))
     }
     pub fn get_song(&self, id: SongId) -> Option<&Song> {
         self.songs.get(id)
-    }
-    pub fn get_by_db_id(&self, id: DbSongId) -> Option<&Song> {
-        self.db_index
-            .get(&id)
-            .and_then(|runtime_id| self.songs.get(*runtime_id))
-    }
-    pub fn scan_directory(&mut self, dirpath: &PathBuf) -> Result<(), LibraryError> {
-        for file in std::fs::read_dir(dirpath)? {
-            let path = file?.path();
-            if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-                if matches!(ext, "opus" | "flac" | "mp3" | "m4a") {
-                    self.add_song(Song::from_path(path))?;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    pub fn add_song(&mut self, song: Song) -> rusqlite::Result<SongId> {
-        let db_id = self.db.insert_song(
-            song.path.to_string_lossy().to_string().as_ref(),
-            &song.title,
-            &song.artist,
-            song.duration,
-        )?;
-        let runtime_id = self.songs.insert(song);
-        self.db_index.insert(db_id, runtime_id);
-        todo!("get rid of unwrap");
-        Ok(runtime_id)
-    }
-}
-
-#[derive(Debug)]
-pub enum LibraryError {
-    Io(std::io::Error),
-    Db(rusqlite::Error),
-}
-
-impl From<std::io::Error> for LibraryError {
-    fn from(e: std::io::Error) -> Self {
-        LibraryError::Io(e)
-    }
-}
-
-impl From<rusqlite::Error> for LibraryError {
-    fn from(e: rusqlite::Error) -> Self {
-        LibraryError::Db(e)
     }
 }
 

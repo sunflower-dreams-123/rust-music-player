@@ -1,29 +1,26 @@
 use std::path::PathBuf;
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct DbSongId(pub i64);
-
-impl DbSongId {
-    pub fn new(song: i64) -> DbSongId {
-        DbSongId(song)
-    }
-}
 #[derive(Clone, Debug, PartialEq)]
 pub struct Song {
-    pub db_id: DbSongId,
+    pub db_id: i64,
     pub path: PathBuf,
     pub title: String,
     pub artist: String,
-    pub duration: u32,
+    pub duration: f32,
 }
 
 impl Song {
     pub fn from_path(path: PathBuf) -> Self {
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let (title, artist) = match stem.split_once(" - ") {
+            Some((t, a)) => (t.to_string(), a.to_string()),
+            None => (stem.to_string(), String::new()),
+        };
         Self {
-            db_id: DbSongId::new(0),
+            db_id: 0,
             path,
-            title: String::new(),
-            artist: String::new(),
-            duration: 0,
+            title,
+            artist,
+            duration: 0.0,
         }
     }
     fn display_title(&self) -> String {

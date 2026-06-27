@@ -1,11 +1,10 @@
-use crate::model::library::SongId;
-use crate::model::song::Song;
+use crate::model::library::{Library, SongId};
 use std::collections::VecDeque;
 
 #[derive(Default)]
 pub struct Queue {
     played: Vec<SongId>,
-    current: Option<SongId>,
+    pub now_playing: Option<SongId>,
     unplayed: VecDeque<SongId>,
 }
 
@@ -13,30 +12,28 @@ impl Queue {
     pub fn add_to_queue(&mut self, song: SongId) {
         self.unplayed.push_back(song);
     }
-    pub fn start(&mut self) {
-        if self.current.is_none() && !self.unplayed.is_empty() {
-            self.current = self.unplayed.pop_front();
-        }
-    }
     pub fn next(&mut self) {
-        if let Some(currentsong) = self.current.take() {
-            self.played.push(currentsong);
+        if let Some(now_playingsong) = self.now_playing.take() {
+            self.played.push(now_playingsong);
         }
-        self.current = self.unplayed.pop_front();
+        self.now_playing = self.unplayed.pop_front();
     }
     pub fn prev(&mut self) {
         if self.played.is_empty() {
             return;
         }
-        if let Some(currentsong) = self.current.take() {
-            self.unplayed.push_front(currentsong);
+        if let Some(now_playingsong) = self.now_playing.take() {
+            self.unplayed.push_front(now_playingsong);
         }
-        if !self.played.is_empty() {
-            self.current = self.played.pop();
+        self.now_playing = self.played.pop();
+    }
+    pub fn add_lib_to_queue(&mut self, library: &Library) {
+        for id in library.song_ids() {
+            self.add_to_queue(id);
         }
     }
-    pub fn current(&self) -> Option<&SongId> {
-        self.current.as_ref()
+    pub fn current(&self) -> Option<SongId> {
+        self.now_playing
     }
     pub fn upcoming_songs(&self) -> impl Iterator<Item = &SongId> {
         self.unplayed.iter()
@@ -47,7 +44,7 @@ impl Queue {
     pub fn peek_prev_song(&self) -> Option<&SongId> {
         self.played.last()
     }
-    fn peek_next_song(&self) -> Option<&SongId> {
+    pub fn peek_next_song(&self) -> Option<&SongId> {
         self.unplayed.front()
     }
 }
@@ -55,121 +52,123 @@ impl Queue {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
+    use crate::model::library::SongId;
+    use slotmap::SlotMap;
 
-    //Helper functions
-    fn songhelp(path: &str) -> Song {
-        Song::from_path(PathBuf::from(path))
-    }
-    fn song_args(path: &str, title: &str, artist: &str, duration: &str) -> Vec<String> {
-        vec![
-            path.to_string(),
-            title.to_string(),
-            artist.to_string(),
-            duration.to_string(),
-        ]
+    fn make_ids(n: usize) -> Vec<SongId> {
+        let mut sm: SlotMap<SongId, ()> = SlotMap::with_key();
+        (0..n).map(|_| sm.insert(())).collect()
     }
 
-    //testing queue structure
+    fn queue_with(ids: &[SongId]) -> Queue {
+        let mut q = Queue::default();
+        for &id in ids {
+            q.add_to_queue(id);
+        }
+        q
+    }
+
     #[test]
-    fn new_queue_empty() {
-        let queue = Queue::default();
-        assert!(queue.unplayed.is_empty());
-        assert_eq!(queue.current, None);
-        assert!(queue.played.is_empty());
+    fn empty_queue_has_no_current() {
+        let q = Queue::default();
+        assert!(q.current().is_none());
+    }
+
+    #[test]
+    fn next_advances_to_first_song() {
+        let ids = make_ids(3);
+        let mut q = queue_with(&ids);
+        q.next();
+        assert_eq!(q.current(), Some(ids[0]));
+    }
+
+    #[test]
+    fn next_moves_through_queue_in_order() {
+        let ids = make_ids(3);
+        let mut q = queue_with(&ids);
+        q.next();
+        q.next();
+        assert_eq!(q.current(), Some(ids[1]));
+        q.next();
+        assert_eq!(q.current(), Some(ids[2]));
+    }
+
+    #[test]
+    fn next_at_end_clears_current() {
+        let ids = make_ids(2);
+        let mut q = queue_with(&ids);
+        q.next();
+        q.next();
+        q.next(); // past end
+        assert!(q.current().is_none());
+    }
+
+    #[test]
+    fn prev_does_nothing_on_empty_played() {
+        let ids = make_ids(2);
+        let mut q = queue_with(&ids);
+        q.next(); // now on ids[0], nothing in played
+        q.prev(); // should stay on ids[0]
+        assert_eq!(q.current(), Some(ids[0]));
+    }
+
+    #[test]
+    fn prev_goes_back_to_previous_song() {
+        let ids = make_ids(3);
+        let mut q = queue_with(&ids);
+        q.next(); // ids[0]
+        q.next(); // ids[1]
+        q.prev(); // back to ids[0]
+        assert_eq!(q.current(), Some(ids[0]));
+    }
+
+    #[test]
+    fn prev_puts_current_back_in_unplayed() {
+        let ids = make_ids(3);
+        let mut q = queue_with(&ids);
+        q.next(); // ids[0]
+        q.next(); // ids[1]
+        q.prev(); // back to ids[0], ids[1] should be front of unplayed
+        assert_eq!(q.peek_next_song(), Some(&ids[1]));
+    }
+
+    #[test]
+    fn next_then_prev_then_next_is_consistent() {
+        let ids = make_ids(3);
+        let mut q = queue_with(&ids);
+        q.next(); // ids[0]
+        q.next(); // ids[1]
+        q.prev(); // ids[0]
+        q.next(); // ids[1] again
+        assert_eq!(q.current(), Some(ids[1]));
+    }
+
+    #[test]
+    fn played_songs_tracks_history() {
+        let ids = make_ids(3);
+        let mut q = queue_with(&ids);
+        q.next(); // ids[0]
+        q.next(); // ids[1], played = [ids[0]]
+        let played: Vec<_> = q.played_songs().copied().collect();
+        assert_eq!(played, vec![ids[0]]);
+    }
+
+    #[test]
+    fn upcoming_songs_reflects_remaining() {
+        let ids = make_ids(3);
+        let mut q = queue_with(&ids);
+        q.next(); // ids[0] current, [ids[1], ids[2]] upcoming
+        let upcoming: Vec<_> = q.upcoming_songs().copied().collect();
+        assert_eq!(upcoming, vec![ids[1], ids[2]]);
+    }
+
+    #[test]
+    fn add_to_queue_appends_to_end() {
+        let ids = make_ids(3);
+        let mut q = Queue::default();
+        q.add_to_queue(ids[0]);
+        q.add_to_queue(ids[1]);
+        q.next(); // ids[0]
+        assert_eq!(q.peek_next_song(), Some(&ids[1]));
     }
 }
-//    #[test]
-//    fn queue_single_song() {
-//        let mut queue = Queue::default();
-//        let song = songhelp("song1");
-//        queue.add_to_queue(song.clone());
-//        assert_eq!(queue.unplayed[0], song);
-//        assert_eq!(queue.current, None);
-//        assert!(queue.played.is_empty());
-//    }
-//    #[test]
-//    fn play_set_first_current() {
-//        let mut queue = Queue::default();
-//        let song = songhelp("song1");
-//        queue.add_to_queue(song.clone());
-//        queue.start();
-//        assert!(queue.unplayed.is_empty());
-//        assert_eq!(queue.current.unwrap(), song);
-//        assert!(queue.played.is_empty());
-//    }
-//    #[test]
-//    fn play_empty_queue_does_nothing() {
-//        let mut queue = Queue::default();
-//
-//        queue.start();
-//
-//        assert!(queue.current().is_none());
-//    }
-//    #[test]
-//    fn next_until_end() {
-//        let mut queue = Queue::default();
-//        let song1 = songhelp("song1");
-//        let song2 = songhelp("song2");
-//        let song3 = songhelp("song3");
-//        queue.add_to_queue(song1);
-//        queue.add_to_queue(song2);
-//        queue.add_to_queue(song3);
-//        queue.start();
-//        queue.next();
-//        queue.next();
-//        queue.next();
-//        assert!(queue.unplayed.is_empty());
-//        assert!(queue.current.is_none());
-//        assert_eq!(queue.played.len(), 3);
-//    }
-//    #[test]
-//    fn prev_moves_songs_back() {
-//        let mut queue = Queue::default();
-//        let song1 = songhelp("song1");
-//        let song2 = songhelp("song2");
-//        let song3 = songhelp("song3");
-//        queue.add_to_queue(song1);
-//        queue.add_to_queue(song2);
-//        queue.add_to_queue(song3);
-//        queue.start();
-//        queue.next();
-//        queue.prev();
-//        assert_eq!(queue.unplayed.len(), 2);
-//        assert!(queue.current.is_some());
-//        assert_eq!(queue.played.len(), 0);
-//    }
-//    #[test]
-//    fn prev_on_first_song() {
-//        let mut queue = Queue::default();
-//        let song = songhelp("song");
-//        queue.add_to_queue(song);
-//        queue.prev();
-//        queue.start();
-//        queue.prev();
-//    }
-//    #[test]
-//    fn queue_peek_methods() {
-//        let mut queue = Queue::default();
-//        let song1 = songhelp("song1.mp3");
-//        let song2 = songhelp("song2.mp3");
-//        queue.add_to_queue(song1.clone());
-//        queue.add_to_queue(song2.clone());
-//
-//        queue.start();
-//
-//        assert_eq!(queue.current().unwrap().path, PathBuf::from("song1.mp3"));
-//        assert_eq!(
-//            queue.peek_next_song().unwrap().path,
-//            PathBuf::from("song2.mp3")
-//        );
-//        assert!(queue.peek_prev_song().is_none());
-//
-//        queue.next();
-//
-//        assert_eq!(
-//            queue.peek_prev_song().unwrap().path,
-//            PathBuf::from("song1.mp3")
-//        );
-//    }
-//}
