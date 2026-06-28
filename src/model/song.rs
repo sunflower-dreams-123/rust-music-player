@@ -10,6 +10,8 @@ pub struct Song {
     pub title: String,
     pub artist: String,
     pub duration: f64,
+    pub plays: u32,
+    pub rating: Option<u8>, // 0-5
 }
 
 impl Song {
@@ -31,11 +33,28 @@ impl Song {
             title,
             artist,
             duration,
+            plays: 0,
+            rating: None,
         }
     }
 
     fn display_title(&self) -> String {
         format! {"{} - {} [{}s]",self.artist,self.title,self.duration}
+    }
+    pub fn format_duration(&self) -> String {
+        let s = self.duration as u32;
+        format!("{}:{:02}", s / 60, s % 60)
+    }
+
+    pub fn format_rating(&self) -> String {
+        match self.rating {
+            None => "-----".to_string(),
+            Some(r) => {
+                let filled = r as usize;
+                let empty = 5 - filled;
+                format!("{}{}", "★".repeat(filled), "☆".repeat(empty))
+            }
+        }
     }
 }
 fn get_duration(path: &PathBuf) -> f64 {

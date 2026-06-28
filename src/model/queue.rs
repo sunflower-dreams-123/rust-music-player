@@ -42,6 +42,9 @@ impl Queue {
     pub fn played_songs(&self) -> impl Iterator<Item = &SongId> {
         self.played.iter()
     }
+    pub fn played_songs_rev(&self) -> impl Iterator<Item = &SongId> {
+        self.played.iter().rev()
+    }
     pub fn peek_prev_song(&self) -> Option<&SongId> {
         self.played.last()
     }

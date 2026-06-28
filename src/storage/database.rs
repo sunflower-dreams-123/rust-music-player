@@ -16,7 +16,9 @@ impl Database {
 						    path TEXT NOT NULL UNIQUE,
 						    title TEXT,
 						    artist TEXT,
-						    duration REAL
+						    duration REAL,
+                plays INTEGER,
+                rating INTEGER -- NULL means unrated
 						);
             "#,
         )?;
@@ -25,8 +27,8 @@ impl Database {
     pub fn insert_song(&self, song: &Song) -> rusqlite::Result<Option<i64>> {
         let path = song.path.to_string_lossy().to_string();
         self.conn.execute(
-            "INSERT OR IGNORE INTO songs (path,title,artist,duration) VALUES (?1, ?2, ?3, ?4)",
-            (&path, &song.title, &song.artist, song.duration),
+            "INSERT OR IGNORE INTO songs (path,title,artist,duration,plays,rating) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            (&path, &song.title, &song.artist, song.duration, &song.plays, &song.rating,)
         )?;
 
         if self.conn.changes() == 0 {
@@ -42,7 +44,7 @@ impl Database {
     pub fn load_all(&self) -> rusqlite::Result<Vec<Song>> {
         let mut statement = self
             .conn
-            .prepare("SELECT id, path, title, artist, duration FROM songs")?;
+            .prepare("SELECT id, path, title, artist, duration, plays, rating FROM songs")?;
         let rows = statement.query_map([], |row| {
             Ok(Song {
                 db_id: row.get(0)?,
@@ -50,6 +52,8 @@ impl Database {
                 title: row.get(2)?,
                 artist: row.get(3)?,
                 duration: row.get(4)?,
+                plays: row.get(5)?,
+                rating: row.get(6)?,
             })
         })?;
         let mut result = Vec::new();
@@ -59,9 +63,9 @@ impl Database {
         Ok(result)
     }
     pub fn find_by_path(&self, path: &str) -> rusqlite::Result<Option<Song>> {
-        let mut statement = self
-            .conn
-            .prepare("SELECT id, path, title, artist, duration FROM songs WHERE path = ?1")?;
+        let mut statement = self.conn.prepare(
+            "SELECT id, path, title, artist, duration, plays, rating FROM songs WHERE path = ?1",
+        )?;
 
         let result = statement.query_row([path], |row| {
             Ok(Song {
@@ -70,6 +74,8 @@ impl Database {
                 title: row.get(2)?,
                 artist: row.get(3)?,
                 duration: row.get(4)?,
+                plays: row.get(5)?,
+                rating: row.get(6)?,
             })
         });
 

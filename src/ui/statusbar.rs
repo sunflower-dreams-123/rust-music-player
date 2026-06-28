@@ -30,7 +30,7 @@ pub fn draw(frame: &mut Frame, state: &AppState, area: Rect) {
 
     let bar = format!("{}{}", "▃".repeat(filled), ".".repeat(empty));
     frame.render_widget(
-        Paragraph::new(bar).style(Style::default().fg(Color::Gray)),
+        Paragraph::new(bar).style(Style::default().fg(Color::DarkGray)),
         chunks[0],
     );
 
@@ -46,7 +46,7 @@ pub fn draw(frame: &mut Frame, state: &AppState, area: Rect) {
     let song_text = match current_song {
         Some(s) => format!(
             "  {}  {} — {}",
-            if state.paused { "||" } else { "▶" },
+            if state.paused { "||" } else { "▶ " },
             s.title,
             s.artist,
         ),
