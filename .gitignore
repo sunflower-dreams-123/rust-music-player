@@ -1,3 +1,4 @@
 *.opus
 /target
 /data
+/lib
