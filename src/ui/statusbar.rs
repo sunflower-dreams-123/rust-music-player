@@ -77,4 +77,3 @@ pub fn draw(frame: &mut Frame, state: &AppState, area: Rect) {
         info_chunks[1],
     );
 }
-fn draw_progress_bar(frame: &mut Frame, ration: f64, area: Rect) {}
