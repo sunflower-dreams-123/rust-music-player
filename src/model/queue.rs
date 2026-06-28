@@ -6,6 +6,7 @@ pub struct Queue {
     played: Vec<SongId>,
     pub now_playing: Option<SongId>,
     unplayed: VecDeque<SongId>,
+    pub shuffle: bool,
 }
 
 impl Queue {

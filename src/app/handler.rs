@@ -48,6 +48,7 @@ fn play_current_song(state: &mut AppState) -> Vec<Command> {
     }
     vec![]
 }
+
 pub fn handle_key(state: &mut AppState, key: KeyEvent) -> Option<Event> {
     match state.input_mode {
         InputMode::Normal => match key.code {

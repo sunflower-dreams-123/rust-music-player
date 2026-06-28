@@ -16,7 +16,7 @@ impl Database {
 						    path TEXT NOT NULL UNIQUE,
 						    title TEXT,
 						    artist TEXT,
-						    duration INTEGER
+						    duration REAL
 						);
             "#,
         )?;

@@ -9,7 +9,6 @@ use crate::app::handler::transition;
 use crate::app::state::AppState;
 use crate::command::Command;
 use crate::events::Event;
-use crate::model::library::Library;
 use crate::player::Player;
 use crate::storage::database::Database;
 use std::path::PathBuf;
@@ -87,7 +86,7 @@ pub enum AppError {
     #[error("database error: {0}")]
     Db(#[from] rusqlite::Error),
     #[error("player error: {0}")]
-    Player(#[from] libmpv2::Error), // whatever your player error type is
+    Player(#[from] libmpv2::Error),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
 }
