@@ -1,68 +1,79 @@
 use crate::app::state::AppState;
+use crate::app::state::PlaybackMode;
 use ratatui::{
+    layout::Alignment,
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Style},
+    text::{Line, Span},
     widgets::{Block, Borders, Gauge, Paragraph},
     Frame,
 };
-pub fn drawdebug(frame: &mut Frame, state: &AppState, area: Rect) {
-    let current = state.queue.current();
-    let song = current.and_then(|id| state.library.get_song(id));
-
-    let debug_text = format!(
-        "current: {:?} | song: {} | vol: {} | pos: {:.2} | paused: {}",
-        current,
-        song.map(|s| s.title.as_str()).unwrap_or("none"),
-        state.volume,
-        state.playback_position,
-        state.paused,
-    );
-
-    frame.render_widget(Paragraph::new(debug_text), area);
-}
 
 pub fn draw(frame: &mut Frame, state: &AppState, area: Rect) {
-    let current = state.queue.current();
-    let song = current.and_then(|id| state.library.get_song(id));
-
-    let song_text = format!(
-        "current: {:?} | song: {} | paused: {}",
-        current,
-        song.map(|s| s.title.as_str()).unwrap_or("none"),
-        state.paused,
-    );
-    //let current = state.library.get_song(state.queue.current()).unwrap();
-    //    let song_text = match current {
-    //        Some(s) => format!(
-    //            "{}  {} — {}",
-    //            if state.paused { "||" } else { ">" },
-    //            s.title,
-    //            s.artist,
-    //        ),
-    //        None => "Stopped".to_string(),
-    //    };
-    let vol_text = format!("Vol: {}%", state.volume);
-
     let chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage(40), // song info
-            Constraint::Percentage(45), // progress gauge
-            Constraint::Percentage(15), // volume text
-        ])
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(1), Constraint::Length(1)])
         .split(area);
 
-    frame.render_widget(Paragraph::new(song_text), chunks[0]);
+    let current_song = state
+        .queue
+        .current()
+        .and_then(|id| state.library.get_song(id));
 
+    //progress bar
+    let elapsed = state.playback_position * current_song.map(|s| s.duration as f64).unwrap_or(0.0);
+    let total = current_song.map(|s| s.duration as f64).unwrap_or(0.0);
+    let ratio = elapsed / total;
+    let width = area.width as f64;
+    let filled = (width * ratio) as usize;
+    let empty = area.width as usize - filled;
+
+    let bar = format!("{}{}", "▃".repeat(filled), ".".repeat(empty));
     frame.render_widget(
-        Gauge::default()
-            .gauge_style(Style::default().fg(Color::Green))
-            .ratio(state.playback_position),
-        chunks[1],
+        Paragraph::new(bar).style(Style::default().fg(Color::DarkGray)),
+        chunks[0],
     );
 
+    // info bar
+    let info_chunks = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Min(20),    // song info
+            Constraint::Length(20), // duration/volume text
+        ])
+        .split(chunks[1]);
+
+    let song_text = match current_song {
+        Some(s) => format!(
+            "  {}  {} — {}",
+            if state.paused { "||" } else { "▶ " },
+            s.title,
+            s.artist,
+        ),
+        None => "Stopped".to_string(),
+    };
+
+    //time/volume
+    let vol_text = format!(
+        "[{}] [{}] x{} {}:{:02}/{}:{:02} [{}%]",
+        if state.queue.shuffle { "⇌" } else { "→" },
+        match state.mode {
+            PlaybackMode::Looping => "↻",
+            PlaybackMode::LoopingOne => "1",
+            PlaybackMode::Default => "-",
+        },
+        state.speed,
+        elapsed as u32 / 60,
+        elapsed as u32 % 60,
+        total as u32 / 60,
+        total as u32 % 60,
+        state.volume
+    );
+
+    frame.render_widget(Paragraph::new(song_text), info_chunks[0]);
+
     frame.render_widget(
-        Paragraph::new(vol_text).alignment(ratatui::layout::Alignment::Right),
-        chunks[2],
+        Paragraph::new(vol_text).alignment(Alignment::Right),
+        info_chunks[1],
     );
 }

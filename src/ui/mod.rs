@@ -15,7 +15,7 @@ pub fn draw(frame: &mut Frame, state: &AppState) {
         .constraints([
             Constraint::Length(1), // tab bar
             Constraint::Min(0),    // main content
-            Constraint::Length(1), // statusbar
+            Constraint::Length(2), // statusbar
             Constraint::Length(1), // command line
         ])
         .split(frame.area());
