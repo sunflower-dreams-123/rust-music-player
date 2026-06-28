@@ -33,7 +33,7 @@ pub fn draw(frame: &mut Frame, state: &AppState) {
 
 fn draw_tabs(frame: &mut Frame, state: &AppState, area: ratatui::layout::Rect) {
     use ratatui::style::{Modifier, Style};
-    use ratatui::widgets::{Block, Tabs};
+    use ratatui::widgets::Tabs;
 
     let titles = vec!["Queue", "Library"];
     let selected = match state.active_tab {

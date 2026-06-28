@@ -1,6 +1,6 @@
 use crossterm::event::{KeyCode, KeyEvent};
 
-use crate::app::state::{ActiveTab, AppState, InputMode};
+use crate::app::state::{ActiveTab, AppState, InputMode, PlaybackMode::LoopingOne};
 use crate::command::Command;
 use crate::events::{parse_command, Event};
 
@@ -10,6 +10,8 @@ pub fn transition(state: &mut AppState, event: Event) -> Vec<Command> {
             if state.paused {
                 state.paused = false;
                 vec![Command::Resume]
+            } else if state.stopped {
+                vec![]
             } else if state.queue.current().is_some() {
                 state.paused = true;
                 vec![Command::Pause]
@@ -28,6 +30,7 @@ pub fn transition(state: &mut AppState, event: Event) -> Vec<Command> {
         }
         Event::Stop => {
             state.paused = false;
+            state.stopped = true;
             vec![Command::Stop]
         }
         Event::Add(dir) => {
@@ -40,13 +43,45 @@ pub fn transition(state: &mut AppState, event: Event) -> Vec<Command> {
             state.should_quit = true;
             vec![Command::Stop]
         }
+        Event::SongEnded => {
+            if state.mode != LoopingOne {
+                state.queue.next();
+            }
+            play_current_song(state)
+        }
+        Event::SeekForward => {
+            vec![Command::Seek(10.0)]
+        }
+        Event::SeekBackward => {
+            vec![Command::Seek(-10.0)]
+        }
+        Event::ChangeVolume(volume) => {
+            state.volume = volume as f32;
+            vec![Command::ChangeVolume(volume)]
+        }
+        Event::ChangeMode => {
+            state.mode.next();
+            vec![]
+        }
+        Event::ChangeSpeed(speed) => {
+            state.speed = speed as f32;
+            vec![Command::ChangeSpeed(speed)]
+        }
     }
 }
 fn play_current_song(state: &mut AppState) -> Vec<Command> {
-    if let Some(id) = state.queue.current() {
-        return vec![Command::PlaySong(id)];
+    match state.queue.current() {
+        Some(id) => {
+            state.paused = false;
+            state.stopped = false;
+            vec![Command::PlaySong(id)]
+        }
+        None => {
+            state.paused = false;
+            state.stopped = true;
+            vec![Command::Stop]
+        }
     }
-    vec![]
 }
 
 pub fn handle_key(state: &mut AppState, key: KeyEvent) -> Option<Event> {
@@ -56,6 +91,9 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> Option<Event> {
             KeyCode::Char('s') => Some(Event::Stop),
             KeyCode::Char('n') | KeyCode::Right => Some(Event::Next),
             KeyCode::Char('p') | KeyCode::Left => Some(Event::Prev),
+            KeyCode::Char('x') => Some(Event::SeekForward),
+            KeyCode::Char('z') => Some(Event::SeekBackward),
+            KeyCode::Char('l') => Some(Event::ChangeMode),
             KeyCode::Char(':') => {
                 state.input_mode = InputMode::Command;
                 state.command_input.clear();

@@ -1,7 +1,5 @@
 use crate::model::song::Song;
 use slotmap::{new_key_type, SlotMap};
-use std::collections::HashMap;
-use std::path::PathBuf;
 
 new_key_type! { pub struct SongId;}
 
@@ -10,9 +8,9 @@ pub struct Library {
     pub songs: SlotMap<SongId, Song>,
 }
 impl Library {
-    fn song_count(&self) -> usize {
-        self.songs.len()
-    }
+    //fn song_count(&self) -> usize {
+    //    self.songs.len()
+    //}
     pub fn song_ids(&self) -> impl Iterator<Item = SongId> {
         self.songs.keys()
     }
