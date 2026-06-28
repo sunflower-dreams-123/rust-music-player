@@ -7,7 +7,9 @@ pub enum Command {
     Pause,
     Resume,
     Stop,
-    Seek(SongId, u32),
+    Seek(f64),
+    ChangeVolume(f64),
+    ChangeSpeed(f64),
     ScanDirectory(PathBuf),
     QueueLibrary,
 }

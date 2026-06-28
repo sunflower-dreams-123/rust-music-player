@@ -1,8 +1,8 @@
 use crate::{app::state::AppState, model::song::Song};
 use ratatui::{
-    layout::{Constraint, Rect},
+    layout::{Alignment, Constraint, Rect},
     style::{Color, Modifier, Style},
-    widgets::{Block, Borders, List, ListItem, Row, Table},
+    widgets::{Block, Row, Table},
     Frame,
 };
 fn song_to_row<'a>(song: &'a Song, prefix: &'a str, style: Style) -> Row<'a> {
@@ -84,8 +84,8 @@ pub fn draw(frame: &mut Frame, state: &AppState, area: Rect) {
     let offset = played_in_window.saturating_sub(quarter);
     let rows: Vec<Row> = rows.into_iter().skip(offset).collect();
 
-    let header = Row::new(vec!["Title", "Artist", "Plays", "Rating", "Time"])
-        .style(Style::default().add_modifier(Modifier::UNDERLINED));
+    //let header = Row::new(vec!["Title", "Artist", "Plays", "Rating", "Time"])
+    //    .style(Style::default().add_modifier(Modifier::UNDERLINED));
 
     let table = Table::new(
         rows,
@@ -98,6 +98,10 @@ pub fn draw(frame: &mut Frame, state: &AppState, area: Rect) {
         ],
     )
     //.header(header)
-    .block(Block::default().title(total_str));
+    .block(
+        Block::default()
+            .title(total_str)
+            .title_alignment(Alignment::Right),
+    );
     frame.render_widget(table, area);
 }

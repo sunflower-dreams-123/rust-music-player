@@ -38,9 +38,9 @@ impl Song {
         }
     }
 
-    fn display_title(&self) -> String {
-        format! {"{} - {} [{}s]",self.artist,self.title,self.duration}
-    }
+    //fn display_title(&self) -> String {
+    //    format! {"{} - {} [{}s]",self.artist,self.title,self.duration}
+    //}
     pub fn format_duration(&self) -> String {
         let s = self.duration as u32;
         format!("{}:{:02}", s / 60, s % 60)

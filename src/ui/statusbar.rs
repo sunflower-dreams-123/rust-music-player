@@ -4,8 +4,7 @@ use ratatui::{
     layout::Alignment,
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Style},
-    text::{Line, Span},
-    widgets::{Block, Borders, Gauge, Paragraph},
+    widgets::Paragraph,
     Frame,
 };
 
@@ -39,7 +38,7 @@ pub fn draw(frame: &mut Frame, state: &AppState, area: Rect) {
         .direction(Direction::Horizontal)
         .constraints([
             Constraint::Min(20),    // song info
-            Constraint::Length(20), // duration/volume text
+            Constraint::Length(30), // duration/volume text
         ])
         .split(chunks[1]);
 

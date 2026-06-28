@@ -15,7 +15,7 @@ use std::path::PathBuf;
 
 pub struct App {
     pub state: AppState,
-    player: Player,
+    pub player: Player,
     db: Database,
 }
 
@@ -57,11 +57,11 @@ impl App {
             Command::Pause => self.player.pause(true)?,
             Command::Resume => self.player.pause(false)?,
             Command::Stop => self.player.stop()?,
-            Command::Seek(id, timestamp) => {
-                if let Some(song) = self.state.library.get_song(id) {
-                    self.player.seek(timestamp as f64)?;
-                }
+            Command::Seek(delta) => {
+                self.player.seek(delta)?;
             }
+            Command::ChangeVolume(volume) => self.player.set_volume(volume)?,
+            Command::ChangeSpeed(speed) => self.player.set_speed(speed)?,
             Command::ScanDirectory(path) => {
                 self.db.scan_directory(&path, &mut self.state.library)?;
             }
