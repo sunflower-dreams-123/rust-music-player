@@ -20,8 +20,8 @@ A terminal-based (TUI) music player written in Rust. Inspired by the look of [nc
 ## Building
 
 ```bash
-git clone https://github.com/sunflower-dreams-123/friendly-music-player.git
-cd friendly-music-player
+git clone https://github.com/sunflower-dreams-123/rust-music-player.git
+cd rust-music-player
 cargo build
 ```
 
