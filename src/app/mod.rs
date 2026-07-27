@@ -4,7 +4,7 @@ use thiserror::Error;
 
 use rusqlite::Result;
 
-use crate::app::handler::transition;
+use crate::app::handler::{transition, update_library_visible};
 
 use crate::app::state::AppState;
 use crate::command::Command;
@@ -44,6 +44,7 @@ impl App {
         for song in songs {
             self.state.library.songs.insert(song);
         }
+        update_library_visible(&mut self.state);
 
         Ok(())
     }
@@ -67,6 +68,16 @@ impl App {
             }
             Command::QueueLibrary => {
                 self.state.queue.add_lib_to_queue(&self.state.library);
+            }
+            Command::IncrementPlayed(songid) => {
+                if let Some(song) = self.state.library.get_song(songid) {
+                    self.db.increment_played(song.db_id)?;
+                }
+            }
+            Command::ChangeRating(songid, rating) => {
+                if let Some(song) = self.state.library.get_song(songid) {
+                    self.db.change_rating(song.db_id, rating)?;
+                }
             }
         }
         Ok(())

@@ -12,4 +12,6 @@ pub enum Command {
     ChangeSpeed(f64),
     ScanDirectory(PathBuf),
     QueueLibrary,
+    IncrementPlayed(SongId),
+    ChangeRating(SongId, Option<u8>),
 }

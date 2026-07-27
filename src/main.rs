@@ -5,6 +5,8 @@ use friendly_music_player::app::App;
 use friendly_music_player::events::Event;
 use friendly_music_player::player::PlayerEvent;
 use friendly_music_player::ui;
+use log::LevelFilter;
+use simplelog::Config;
 use std::path::PathBuf;
 
 fn db_path() -> PathBuf {
@@ -14,7 +16,8 @@ fn db_path() -> PathBuf {
     proj.data_dir().join("library.db")
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    env_logger::init();
+    let file = std::fs::File::create("music_player.log")?;
+    simplelog::WriteLogger::init(LevelFilter::Error, Config::default(), file)?;
     let mut app = App::new(&db_path())?;
     let mut terminal = ratatui::init();
 
@@ -42,6 +45,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         // draw frame
         terminal.draw(|frame| ui::draw(frame, &app.state))?;
+
+        // scrolling text
+        app.state.scrolling_text = app.state.scrolling_text.wrapping_add(1);
 
         // process events
         if event::poll(std::time::Duration::from_millis(500))? {

@@ -1,11 +1,17 @@
-use crate::model::song::Song;
+use crate::model::{playlist::Playlist, song::Song};
+use nucleo_matcher::{
+    pattern::{CaseMatching, Normalization, Pattern},
+    Config, Matcher, Utf32Str,
+};
 use slotmap::{new_key_type, SlotMap};
+use std::collections::HashMap;
 
 new_key_type! { pub struct SongId;}
 
 #[derive(Default)]
 pub struct Library {
     pub songs: SlotMap<SongId, Song>,
+    pub playlists: HashMap<String, Playlist>,
 }
 impl Library {
     //fn song_count(&self) -> usize {
@@ -22,8 +28,36 @@ impl Library {
             .map(|(id, _)| id)
             .collect()
     }
+    pub fn find_fuzzy(&self, query: &str) -> Vec<SongId> {
+        let mut matcher = Matcher::new(Config::DEFAULT);
+        let pattern = Pattern::parse(query, CaseMatching::Ignore, Normalization::Smart);
+
+        let mut results: Vec<(SongId, u32)> = self
+            .songs
+            .iter()
+            .filter_map(|(id, song)| {
+                let stack = format!("{} {}", song.title, song.artist);
+                let mut buf = Vec::new();
+                let score = pattern.score(Utf32Str::new(&stack, &mut buf), &mut matcher)?;
+                Some((id, score))
+            })
+            .collect();
+
+        results.sort_by(|a, b| b.1.cmp(&a.1));
+        results.into_iter().map(|(id, _)| id).collect()
+    }
     pub fn get_song(&self, id: SongId) -> Option<&Song> {
         self.songs.get(id)
+    }
+    pub fn increment_played(&mut self, id: SongId) {
+        if let Some(song) = self.songs.get_mut(id) {
+            song.plays += 1;
+        }
+    }
+    pub fn rate_song(&mut self, id: SongId, rating: Option<u8>) {
+        if let Some(song) = self.songs.get_mut(id) {
+            song.rating = rating;
+        }
     }
 }
 

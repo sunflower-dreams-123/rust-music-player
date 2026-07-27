@@ -1,6 +1,9 @@
 use crossterm::event::{KeyCode, KeyEvent};
 
-use crate::app::state::{ActiveTab, AppState, InputMode, PlaybackMode::LoopingOne};
+use crate::app::state::{
+    ActiveTab, AppState, InputMode,
+    PlaybackMode::{Looping, LoopingOne},
+};
 use crate::command::Command;
 use crate::events::{parse_command, Event};
 
@@ -44,16 +47,37 @@ pub fn transition(state: &mut AppState, event: Event) -> Vec<Command> {
             vec![Command::Stop]
         }
         Event::SongEnded => {
+            let mut commands = vec![];
+            if let Some(id) = state.queue.current() {
+                state.library.increment_played(id);
+                commands.push(Command::IncrementPlayed(id));
+            }
+
             if state.mode != LoopingOne {
                 state.queue.next();
+                if state.queue.current().is_none()
+                    && state.queue.peek_next_song().is_none()
+                    && state.mode == Looping
+                {
+                    state.queue.reset();
+                }
             }
-            play_current_song(state)
+            commands.extend(play_current_song(state));
+            commands
         }
         Event::SeekForward => {
-            vec![Command::Seek(10.0)]
+            if !state.stopped {
+                vec![Command::Seek(10.0)]
+            } else {
+                vec![]
+            }
         }
         Event::SeekBackward => {
-            vec![Command::Seek(-10.0)]
+            if !state.stopped {
+                vec![Command::Seek(-10.0)]
+            } else {
+                vec![]
+            }
         }
         Event::ChangeVolume(volume) => {
             state.volume = volume as f32;
@@ -67,8 +91,62 @@ pub fn transition(state: &mut AppState, event: Event) -> Vec<Command> {
             state.speed = speed as f32;
             vec![Command::ChangeSpeed(speed)]
         }
+        Event::ChangeRating(rating) => {
+            if let Some(id) = state.queue.current() {
+                state.library.rate_song(id, rating);
+                vec![Command::ChangeRating(id, rating)]
+            } else {
+                vec![]
+            }
+        }
+        Event::Confirm(pending) => {
+            state.input_mode = InputMode::Confirm(pending);
+            vec![]
+        }
+        Event::Shuffle => {
+            state.queue.shuffle();
+            vec![]
+        }
+        Event::LibraryUp => {
+            state.library_selected = state.library_selected.saturating_sub(1);
+            vec![]
+        }
+        Event::LibraryDown => {
+            let max = state.library.songs.len().saturating_sub(1);
+            state.library_selected = (state.library_selected + 1).min(max);
+            vec![]
+        }
+        Event::SearchUpdate => {
+            update_library_visible(state);
+            state.library_selected = 0;
+            vec![]
+        }
+        Event::PlaySelected => {
+            if let Some(id) = state.library_visible.get(state.library_selected) {
+                state.queue.play_next(*id);
+                state.queue.next();
+                state.search_input.clear();
+                return play_current_song(state);
+            }
+            vec![]
+        }
+        Event::ClearQueue => {
+            state.queue.clear();
+            vec![Command::Stop]
+        }
+        Event::AddToPlaylist(name) => {
+            vec![]
+        }
+        Event::RemoveFromPlaylist(name) => {
+            vec![]
+        }
+        Event::QueuePlaylist(name) => {
+            vec![]
+        }
+        Event::NewPlaylist(_) | Event::DeletePlaylist(_) => todo!(),
     }
 }
+
 fn play_current_song(state: &mut AppState) -> Vec<Command> {
     match state.queue.current() {
         Some(id) => {
@@ -84,8 +162,16 @@ fn play_current_song(state: &mut AppState) -> Vec<Command> {
     }
 }
 
+pub fn update_library_visible(state: &mut AppState) {
+    state.library_visible = if state.search_input.is_empty() {
+        state.library.song_ids().collect()
+    } else {
+        state.library.find_fuzzy(&state.search_input)
+    };
+}
+
 pub fn handle_key(state: &mut AppState, key: KeyEvent) -> Option<Event> {
-    match state.input_mode {
+    match &state.input_mode {
         InputMode::Normal => match key.code {
             KeyCode::Char(' ') => Some(Event::PlayPause),
             KeyCode::Char('s') => Some(Event::Stop),
@@ -99,6 +185,12 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> Option<Event> {
                 state.command_input.clear();
                 None
             }
+            KeyCode::Char('/') => {
+                state.active_tab = ActiveTab::Library;
+                state.input_mode = InputMode::Search;
+                state.search_input.clear();
+                None
+            }
             KeyCode::Tab => {
                 state.active_tab = match state.active_tab {
                     ActiveTab::Queue => ActiveTab::Library,
@@ -106,7 +198,17 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> Option<Event> {
                 };
                 None
             }
-            KeyCode::Char('q') => Some(Event::Quit),
+            KeyCode::Esc => {
+                state.search_input.clear();
+                Some(Event::SearchUpdate)
+            }
+            KeyCode::Up => Some(Event::LibraryUp),
+            KeyCode::Down => Some(Event::LibraryDown),
+            KeyCode::Enter => match state.active_tab {
+                ActiveTab::Library => Some(Event::PlaySelected),
+                ActiveTab::Queue => None,
+            },
+            KeyCode::Char('q') => Some(Event::Confirm(Box::new(Event::Quit))),
             _ => None,
         },
         InputMode::Command => match key.code {
@@ -128,6 +230,42 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> Option<Event> {
                 state.command_input.push(c);
                 None
             }
+            _ => None,
+        },
+        InputMode::Confirm(pending) => match key.code {
+            KeyCode::Char('y') => {
+                let event = *pending.clone();
+                state.input_mode = InputMode::Normal;
+                Some(event)
+            }
+            KeyCode::Char('n') | KeyCode::Esc => {
+                state.input_mode = InputMode::Normal;
+                state.feedback = Some(("Cancelled.".into(), std::time::Instant::now()));
+                None
+            }
+            _ => None,
+        },
+        InputMode::Search => match key.code {
+            KeyCode::Esc => {
+                state.active_tab = ActiveTab::Queue;
+                state.input_mode = InputMode::Normal;
+                state.search_input.clear();
+                Some(Event::SearchUpdate)
+            }
+            KeyCode::Enter => {
+                state.input_mode = InputMode::Normal;
+                None
+            }
+            KeyCode::Backspace => {
+                state.search_input.pop();
+                Some(Event::SearchUpdate)
+            }
+            KeyCode::Char(c) => {
+                state.search_input.push(c);
+                Some(Event::SearchUpdate)
+            }
+            KeyCode::Up => Some(Event::LibraryUp),
+            KeyCode::Down => Some(Event::LibraryDown),
             _ => None,
         },
     }

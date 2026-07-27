@@ -1,5 +1,6 @@
 use crate::app::state::AppState;
 use crate::app::state::PlaybackMode;
+use crate::ui::scroll_text;
 use ratatui::{
     layout::Alignment,
     layout::{Constraint, Direction, Layout, Rect},
@@ -43,19 +44,34 @@ pub fn draw(frame: &mut Frame, state: &AppState, area: Rect) {
         .split(chunks[1]);
 
     let song_text = match current_song {
-        Some(s) => format!(
-            "  {}  {} — {}",
-            if state.paused { "||" } else { "▶ " },
-            s.title,
-            s.artist,
-        ),
+        Some(s) => {
+            let full = format!(
+                "  {} {} — {}",
+                if state.paused { "||" } else { "▶ " },
+                s.title,
+                s.artist,
+            );
+            let available = info_chunks[0].width as usize;
+            if full.len() > available {
+                format!(
+                    "  {} {}",
+                    if state.paused { "||" } else { "▶ " },
+                    scroll_text(
+                        &format!("{} - {}", s.title, s.artist),
+                        available.saturating_sub(6),
+                        state.scrolling_text,
+                    )
+                )
+            } else {
+                full
+            }
+        }
         None => "Stopped".to_string(),
     };
 
     //time/volume
     let vol_text = format!(
-        "[{}] [{}] x{} {}:{:02}/{}:{:02} [{}%]",
-        if state.queue.shuffle { "⇌" } else { "→" },
+        "[{}] x{} {}:{:02}/{}:{:02} [{}%]",
         match state.mode {
             PlaybackMode::Looping => "↻",
             PlaybackMode::LoopingOne => "1",

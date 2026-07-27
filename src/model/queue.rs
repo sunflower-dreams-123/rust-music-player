@@ -1,4 +1,5 @@
 use crate::model::library::{Library, SongId};
+use rand::{rngs::SmallRng, seq::SliceRandom, SeedableRng};
 use std::collections::VecDeque;
 
 #[derive(Default)]
@@ -33,6 +34,9 @@ impl Queue {
             self.add_to_queue(id);
         }
     }
+    pub fn play_next(&mut self, id: SongId) {
+        self.unplayed.push_front(id);
+    }
     pub fn current(&self) -> Option<SongId> {
         self.now_playing
     }
@@ -50,6 +54,27 @@ impl Queue {
     }
     pub fn peek_next_song(&self) -> Option<&SongId> {
         self.unplayed.front()
+    }
+    pub fn reset(&mut self) {
+        let all = self.played.drain(..).collect::<VecDeque<_>>();
+        self.unplayed = all;
+        self.next();
+    }
+    pub fn shuffle(&mut self) {
+        let mut all: Vec<SongId> = self
+            .played
+            .drain(..)
+            .chain(self.unplayed.drain(..))
+            .collect();
+        let mut rng = SmallRng::seed_from_u64(38);
+        all.shuffle(&mut rng);
+        self.unplayed = all.into();
+        self.shuffle = true;
+    }
+    pub fn clear(&mut self) {
+        self.unplayed.clear();
+        self.played.clear();
+        self.now_playing = None;
     }
 }
 

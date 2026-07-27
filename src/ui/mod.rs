@@ -47,3 +47,15 @@ fn draw_tabs(frame: &mut Frame, state: &AppState, area: ratatui::layout::Rect) {
 
     frame.render_widget(tabs, area);
 }
+
+pub fn scroll_text(text: &str, max_width: usize, tick: usize) -> String {
+    if text.len() <= max_width {
+        return text.to_string();
+    }
+    let padded = format!("{}   ", text); // gap before repeat
+    let len = padded.len();
+    let speed = 1; // ticks per scroll step
+    let offset = (tick / speed) % len;
+    let repeated = format!("{}{}", padded, padded);
+    repeated.chars().skip(offset).take(max_width).collect()
+}
