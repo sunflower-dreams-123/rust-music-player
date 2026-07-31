@@ -14,3 +14,6 @@ env_logger = "0.11.11"
 thiserror = "2.0.18"
 libmpv2 = "6.0.0"
 symphonia = { version = "0.5.5", features = ["all"] }
+rand = "0.10.2"
+nucleo-matcher = "0.3.1"
+simplelog = "0.12.2"

@@ -1,11 +1,14 @@
-use crate::model::library::Library;
+use crate::events::Event;
+use crate::model::library::{Library, SongId};
 use crate::model::queue::Queue;
 
-#[derive(Default, PartialEq)]
+#[derive(Default)]
 pub enum InputMode {
     #[default]
     Normal,
     Command,
+    Search,
+    Confirm(Box<Event>),
 }
 #[derive(Default, PartialEq)]
 pub enum PlaybackMode {
@@ -34,6 +37,7 @@ pub enum ActiveTab {
 
 pub struct AppState {
     pub library: Library,
+    pub library_visible: Vec<SongId>,
     pub queue: Queue,
     pub mode: PlaybackMode,
     pub speed: f32,
@@ -42,9 +46,13 @@ pub struct AppState {
     pub stopped: bool,
     pub input_mode: InputMode,
     pub command_input: String,
+    pub search_input: String,
+    pub feedback: Option<(String, std::time::Instant)>,
     pub should_quit: bool,
     pub active_tab: ActiveTab,
+    pub library_selected: usize,
     pub playback_position: f64, // 0-1
+    pub scrolling_text: usize,
 }
 
 impl Default for AppState {
@@ -57,7 +65,12 @@ impl Default for AppState {
             should_quit: false,
             input_mode: InputMode::default(),
             command_input: String::new(),
+            search_input: String::new(),
+            library_visible: Vec::default(),
+            feedback: None,
             active_tab: ActiveTab::default(),
+            library_selected: usize::default(),
+            scrolling_text: usize::default(),
             library: Library::default(),
             queue: Queue::default(),
             mode: PlaybackMode::default(),

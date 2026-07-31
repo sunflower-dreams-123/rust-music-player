@@ -31,7 +31,7 @@ pub fn draw(frame: &mut Frame, state: &AppState, area: Rect) {
         .filter_map(|id| state.library.get_song(*id))
         .map(|s| s.duration)
         .sum::<f64>();
-    // TODO get this more efficient
+    // TODO get this more efficient?
     let total_str = format!(
         "Queue - {} songs {}",
         state.queue.upcoming_songs().count(),

@@ -20,6 +20,19 @@ impl Database {
                 plays INTEGER,
                 rating INTEGER -- NULL means unrated
 						);
+            
+            CREATE TABLE IF NOT EXISTS playlists (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE
+            );
+
+            CREATE TABLE IF NOT EXISTS playlist_songs (
+            playlist_id INTEGER,
+            song_id INTEGER,
+            position INTEGER,
+            FOREIGN KEY (playlist_id) REFERENCES playlists(id)
+            FOREIGN KEY (song_id) REFERENCES songs(id)
+            );
             "#,
         )?;
         Ok(Self { conn })
@@ -53,7 +66,12 @@ impl Database {
                 artist: row.get(3)?,
                 duration: row.get(4)?,
                 plays: row.get(5)?,
-                rating: row.get(6)?,
+                rating: row
+                    .get::<_, Option<u8>>(6)
+                    .ok()
+                    .flatten()
+                    .filter(|r| *r <= 5),
+                //rating: row.get(6)?,
             })
         })?;
         let mut result = Vec::new();
@@ -84,5 +102,15 @@ impl Database {
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(e),
         }
+    }
+    pub fn increment_played(&self, id: i64) -> rusqlite::Result<()> {
+        self.conn
+            .execute("UPDATE songs SET plays = plays + 1 WHERE id = ?1", [id])?;
+        Ok(())
+    }
+    pub fn change_rating(&self, id: i64, rating: Option<u8>) -> rusqlite::Result<()> {
+        self.conn
+            .execute("UPDATE songs SET rating = ?1 WHERE id = ?2", (rating, id))?;
+        Ok(())
     }
 }
