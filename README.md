@@ -8,7 +8,7 @@ A terminal-based (TUI) music player written in Rust. Inspired by the look of [nc
 - **[libmpv2](https://github.com/gitglobo/libmpv2-rs)** — audio playback 
 - **[rusqlite](https://github.com/rusqlite/rusqlite)** (bundled SQLite) — local library/database storage
 - **[slotmap](https://github.com/orlp/slotmap)** — efficient in-memory data structures for library entries
-- **log** / **env_logger** — logging
+- **log** — logging
 - **thiserror** — error handling
 
 ## Requirements
