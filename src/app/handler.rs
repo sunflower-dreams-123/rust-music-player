@@ -122,13 +122,18 @@ pub fn transition(state: &mut AppState, event: Event) -> Vec<Command> {
             vec![]
         }
         Event::PlaySelected => {
+            let mut commands = vec![];
             if let Some(id) = state.library_visible.get(state.library_selected) {
                 state.queue.play_next(*id);
                 state.queue.next();
                 state.search_input.clear();
-                return play_current_song(state);
+                if state.paused {
+                    state.paused = false;
+                    commands.push(Command::Resume);
+                }
+                commands.extend(play_current_song(state));
             }
-            vec![]
+            commands
         }
         Event::ClearQueue => {
             state.queue.clear();
